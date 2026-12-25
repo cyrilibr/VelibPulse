@@ -1,0 +1,1 @@
+{"origin":"synthetic","network":null,"stations":[],"periods":[{"period":"all","expected_slots":744},{"period":"working_day","expected_slots":552},{"period":"weekend","expected_slots":192},{"period":"commute_pm","expected_slots":72},{"period":"commute_am","expected_slots":72},{"period":"commute","expected_slots":144}]}
