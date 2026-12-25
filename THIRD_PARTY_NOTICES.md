@@ -49,7 +49,7 @@ Third-party software, fonts and map data included in the built interface.
 Map data: (c) OpenStreetMap contributors, Open Database Licence 1.0, https://www.openstreetmap.org/copyright
 Vector tiles: an extract of the Paris area from the Protomaps daily build of that data, https://protomaps.com
 Commune outlines: geo.api.gouv.fr, Licence Ouverte 2.0
-Station data: Velib' Metropole / Smovengo through transport.data.gouv.fr, Open Database Licence 1.0
+Station data: none from the real network. Every station and every count in this demo is invented.
 
 ========================================================================
 @fontsource-variable/archivo 5.3.1 (OFL-1.1)

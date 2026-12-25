@@ -46,6 +46,9 @@ export async function openCity(box: HTMLElement, o: Options): Promise<City> {
     pixelRatio: Math.min(devicePixelRatio, 2), fadeDuration: 120, canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' },
   });
   if (o.view.padding) map.setPadding({ top: 0, right: 0, bottom: 0, left: 0, ...o.view.padding });
+  // Only these drivers stall when a page paints rarely, so only there one point keeps painting: see `.awake` in app.css.
+  const gl = map.getCanvas().getContext('webgl2'), card = gl?.getExtension('WEBGL_debug_renderer_info');
+  document.documentElement.toggleAttribute('data-stalls', !!card && /Windows/.test(navigator.userAgent) && /Intel/.test(String(gl!.getParameter(card.UNMASKED_RENDERER_WEBGL))));
   map.getCanvas().setAttribute('aria-label', 'Map of stations. The station list has the same content.');
   await new Promise<void>((done) => map.once('style.load', () => done()));
 

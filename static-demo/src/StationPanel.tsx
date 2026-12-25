@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Problem, Reading, ReplaySlot, Station } from './api';
-import { clock, day, pct, tint } from './format';
-import { byHour, change, isWeekend } from './compare';
+import { clock, dateOf, day, pct, tint } from './format';
+import { byHour, change, ENOUGH, hardest, isDayOff } from './compare';
 import type { Mark } from './field';
 import { Glyph } from './Glyph';
 import { explain, isCheck, isHit, moment, type Moment, nearest, tally } from './moment';
@@ -32,7 +32,7 @@ export function Evidence({ now, other, problem, go, then = false }: { now: Side;
   const sides = other ? (then ? [other, now] : [now, other]) : [now]; // two moments stand in the order of the map
   // A row is shown when it says something: "fresh" and "in service" are only worth reading next to their opposite.
   const rows: [string, (s: Side) => React.ReactNode, ((s: Side) => boolean)?][] = [
-    ['Capture', (s) => (s.slot.status === 'captured' || s.slot.status === 'frozen' ? <>{s.slot.collector === 'cloud' ? 'Cloud' : 'Laptop'} collector, {s.slot.delay_s}&nbsp;s after {utc(s.slot.slot)}</> : <>None on record{s.slot.attempts ? `, ${s.slot.attempts} failed ${s.slot.attempts === 1 ? 'attempt' : 'attempts'}` : ''}</>)],
+    ['Capture', (s) => (s.slot.collector ? <>{s.slot.collector === 'cloud' ? 'Cloud' : 'Laptop'} collector, {s.slot.delay_s}&nbsp;s after {utc(s.slot.slot)}</> : s.slot.status === 'stale' ? 'Only an old answer' : <>None on record{s.slot.attempts ? `, ${s.slot.attempts} failed ${s.slot.attempts === 1 ? 'attempt' : 'attempts'}` : ''}</>)],
     ['Station data', (s) => (s.m.kind === 'missing' ? 'Unknown' : s.m.kind === 'stale' ? 'Too old to use' : 'Fresh'), (s) => s.m.kind !== 'missing' && s.m.kind !== 'stale'],
     ['In service', (s) => (s.m.kind === 'missing' ? 'Unknown' : s.m.kind === 'stale' ? 'Not judged' : s.m.kind === 'closed' ? 'No' : 'Yes'), (s) => s.m.kind !== 'missing' && s.m.kind !== 'closed'],
     [problem === 'bikes' ? 'Bikes' : 'Free docks', (s) => { const v = problem === 'bikes' ? s.m.bikes : s.m.docks; return v === null ? 'Unknown' : v; }],
@@ -59,20 +59,19 @@ export function useSides({ trend }: Selected, replay: Replay, problem: Problem, 
   return { now, zero, gap, other: against >= 0 ? side(against) : null, sum: tally(trend.map((r) => moment(r, problem)), replay.slots, problem) };
 }
 
-const ENOUGH = 8; // checks: two full hours. One bad quarter of an hour must not name an hour.
-/** When this station runs out: weekdays and weekends by hour. Only for a station with enough evidence to be ranked. */
-function Hours({ trend, replay, problem, lack }: { trend: Trend; replay: Replay; problem: Problem; lack: string }) {
+/** When this station runs out: working days and days off by hour. Only for a station with enough evidence to be ranked. */
+export function Hours({ trend, replay, problem, lack }: { trend: Trend; replay: Replay; problem: Problem; lack: string }) {
   const sets = useMemo(() => byHour(trend, replay.slots, problem), [trend, replay.slots, problem]);
-  const all = sets.flatMap((s, d) => s.map((c, h) => ({ ...c, d, h, rate: c.checks >= ENOUGH ? c.hits / c.checks : -1 }))), top = all.reduce((a, c) => (c.rate > a.rate ? c : a));
-  const now = Number(clock(replay.slot!.slot).slice(0, 2)), today = isWeekend(replay.slot!.slot) ? 1 : 0, days = ['Weekdays', 'Weekends'], c = sets[today]![now]!;
+  const top = hardest(sets), all = sets.flat(), hits = all.reduce((a, c) => a + c.hits, 0), checks = all.reduce((a, c) => a + c.checks, 0);
+  const now = Number(clock(replay.slot!.slot).slice(0, 2)), today = isDayOff(dateOf(replay.slot!.slot)) ? 1 : 0, days = ['Weekdays', 'Weekends'], c = sets[today]![now]!;
   return (
     <>
-      <h3>{top.hits ? `Hardest on ${days[top.d]!.toLowerCase()}, ${top.h}:00 to ${top.h + 1}:00` : `Never without a ${problem === 'bikes' ? 'bike' : 'free dock'} on this timeline`}</h3>
-      {top.hits > 0 && <><p className="hard">{pct(top.hits, top.checks)} of the checks in that hour had {lack}: {top.hits} of {top.checks}.</p>
+      <h3>{top ? `Hardest on ${days[top.d]!.toLowerCase()}, ${top.h}:00 to ${top.h + 1}:00` : hits ? 'No hour stands out yet' : `Never without a ${problem === 'bikes' ? 'bike' : 'free dock'} on this timeline`}</h3>
+      {hits > 0 && <><p className="hard">{top ? `${pct(top.hits, top.checks)} of the checks in that hour had ${lack}: ${top.hits} of ${top.checks}.` : `${hits} of ${checks} checks had ${lack}, all in hours with fewer than ${ENOUGH} usable checks. That is too few to call one the hardest.`}</p>
         <table className="by-hour"><caption className="sr">Share of checks with {lack} by hour</caption><colgroup><col className="names" /><col span={24} /></colgroup><thead className="sr"><tr><td />{sets[0].map((_, h) => <th key={h} scope="col">{h}:00</th>)}</tr></thead>
           <tbody>{sets.map((s, d) => <tr key={d}><th scope="row">{days[d]}</th>{s.map((c, h) => <td key={h} className={`${c.checks ? `h${tint(c.hits / c.checks)}` : 'gap-cell'}${h === now && d === today ? ' on' : ''}`} title={c.checks ? `${h}:00 to ${h + 1}:00: ${pct(c.hits, c.checks)}, ${c.hits} of ${c.checks} checks` : `${h}:00: nothing usable`}><span className="sr">{c.checks ? pct(c.hits, c.checks) : 'nothing usable'}</span></td>)}</tr>)}</tbody>
           <tfoot aria-hidden="true"><tr><td />{[0, 6, 12, 18].map((h) => <td key={h} colSpan={6}>{h}:00</td>)}</tr></tfoot></table>
-        <p className="fine">Brighter means more often. Outlined, {days[today]!.toLowerCase()} at {now}:00: {c.checks ? `${pct(c.hits, c.checks)}, ${c.hits} of ${c.checks} checks` : 'nothing usable'}. Public holidays count with their weekday.</p></>}
+        <p className="fine">Brighter means more often. Outlined, {days[today]!.toLowerCase()} at {now}:00: {c.checks ? `${pct(c.hits, c.checks)}, ${c.hits} of ${c.checks} checks` : 'nothing usable'}. Public holidays count with the weekends.</p></>}
     </>
   );
 }

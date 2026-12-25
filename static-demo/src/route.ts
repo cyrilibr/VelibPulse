@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type Page = 'cover' | 'atlas' | 'patterns' | 'pipeline';
 export type Change = (changes: Record<string, string | null>, how?: 'push' | 'replace') => void;
@@ -27,4 +27,17 @@ export function useRoute(): [URLSearchParams, Page, Change] {
     setParams(next);
   }, []);
   return [params, pageOf(params), change];
+}
+
+/** A moment that also stands in the address: the screen follows at once, the address when the hand rests.
+ *  Our own writing is not read back. That would undo whatever was chosen in the meantime. */
+export function useChoice(asked: string | null, write: ((value: string) => void) | undefined) {
+  const [value, choose] = useState(asked), own = useRef<string | null>(null);
+  useEffect(() => { const mine = asked !== null && asked === own.current; own.current = null; if (!mine) choose(asked); }, [asked]);
+  useEffect(() => {
+    if (!value || value === asked || !write) return;
+    const t = setTimeout(() => { own.current = value; write(value); }, 250);
+    return () => clearTimeout(t);
+  }, [value, asked, write]);
+  return [value, choose] as const;
 }

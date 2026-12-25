@@ -9,7 +9,7 @@ import { CREDIT, type Ground } from './credit';
 import { Mark as Wheel } from './Mark';
 import { explain, type Kind, moment } from './moment';
 import { indexOf, type Rows, useHistory, useReplay, useThen } from './replay';
-import { type Page, short, useRoute } from './route';
+import { type Page, short, useChoice, useRoute } from './route';
 import { Seam } from './Seam';
 import { StationPanel } from './StationPanel';
 import { cover, MIDNIGHT, north, phone, room } from './theme';
@@ -30,7 +30,6 @@ export function App() {
   const [params, page, set] = useRoute();
   const [minute, setMinute] = useState(0);
   useEffect(() => {
-    if (STATIC_DEMO) return;
     const t = setInterval(() => document.visibilityState === 'visible' && setMinute((x) => x + 1), 60_000);
     return () => clearInterval(t);
   }, []);
@@ -38,7 +37,7 @@ export function App() {
   const version = reply?.state.publication_id ?? null;
   const problem: Problem = params.get('problem') === 'docks' ? 'docks' : 'bikes';
   const { data: all, error: noStations } = useApi<StationsReply>(version === null ? null : '/api/stations?period=all', version);
-  const onSettle = useCallback((t: string) => set({ t: short(t) }, 'replace'), [set]);
+  const onSettle = useCallback((t: string) => set({ t }, 'replace'), [set]);
   // The cover opens on the hour that answers its question: the one with the most empty stations.
   const rest = useMemo(() => (page === 'cover' ? (slots: ReplaySlot[]) => worst(slots, problem) : undefined), [page, problem]);
   const replay = useReplay(version, params.get('t'), onSettle, rest);
@@ -66,13 +65,7 @@ export function App() {
 
   // --- one moment, or two ------------------------------------------------------------------------------------------
   const asked = params.get('vs');
-  const [vs, setVs] = useState(asked);
-  useEffect(() => setVs(asked), [asked]);
-  useEffect(() => { // like the clock: the map follows at once, the address when the hand rests
-    if (!vs || !asked || vs === asked) return;
-    const t = setTimeout(() => set({ vs }, 'replace'), 250);
-    return () => clearTimeout(t);
-  }, [vs, asked, set]);
+  const [vs, setVs] = useChoice(asked, useCallback((v: string) => set({ vs: v }, 'replace'), [set]));
   const then = page === 'atlas' && asked ? indexOf(replay.slots, vs) : -1;
   const was = useThen(version, replay.slots, then);
   const scope: Scope = then >= 0 ? 'two' : risk ? 'all' : 'now';
@@ -126,7 +119,7 @@ export function App() {
   const [sky, setSky] = useState(page === 'cover');
   useEffect(() => { if (page === 'cover') { setSky(true); return; } const t = setTimeout(() => setSky(false), calm ? 0 : 1000); return () => clearTimeout(t); }, [page, calm]);
 
-  // Some graphics drivers stall for up to half a second when a page paints only now and then. While a hand is at work, one point keeps painting (`.awake`).
+  // Some Intel drivers for Windows stall for up to half a second when a page paints only now and then. While a hand is at work, one point keeps painting there (`.awake`).
   useEffect(() => {
     let t = 0;
     const root = document.documentElement, rest = () => root.classList.remove('stir'), stir = (e: Event) => { if (e instanceof PointerEvent && e.type === 'pointermove' && !e.buttons) return; root.classList.add('stir'); clearTimeout(t); t = window.setTimeout(rest, 2000); };
@@ -244,17 +237,8 @@ function Mode({ reply }: { reply?: StateReply }) {
   const last = s && [s.last_cloud_capture, s.last_local_capture].filter((x) => x !== null).sort().at(-1);
   return (
     <div className="mode">
-      {STATIC_DEMO ? (
-        <>
-          <p><b>Synthetic city</b><span>, hosted static demo — every number invented</span><i>Invented data</i></p>
-          <a href="https://github.com/cyrilibr/VelibPulse" target="_blank" rel="noopener noreferrer">GitHub repo</a>
-        </>
-      ) : (
-        <>
-          {DEMO ? <p><b>Synthetic city</b><span>, every number invented</span><i>Invented data</i></p> : s && s.origin !== 'live' ? <p><b>Test data</b><span>, not from Paris</span><i>Test data</i></p> : s && <p><b>Live record</b><span>, last capture {ago(last ?? null, s.now)}</span><i>Live record</i></p>}
-          <a href={DEMO ? '/' : '/demo/'}>{DEMO ? 'Live data' : 'Synthetic city'}</a>
-        </>
-      )}
+      {DEMO ? <p><b>Synthetic city</b><span>{STATIC_DEMO ? ', hosted static demo — every number invented' : ', every number invented'}</span><i>Invented data</i></p> : s && <p><b>Live record</b><span>, last capture {ago(last ?? null, s.now)}</span><i>Live record</i></p>}
+      {STATIC_DEMO ? <a href="https://github.com/cyrilibr/VelibPulse" target="_blank" rel="noopener noreferrer">GitHub repo</a> : <a href={DEMO ? '/' : '/demo/'}>{DEMO ? 'Live data' : 'Synthetic city'}</a>}
     </div>
   );
 }
@@ -278,6 +262,8 @@ function Unreachable({ error }: { error: string }) {
   const known: Record<string, [string, string]> = {
     database_unreachable: ['The database is not running', '.\\scripts\\stack.ps1 start'],
     not_a_demo: ['There is no synthetic city yet', '.\\scripts\\stack.ps1 demo'],
+    not_live: ['This address is connected to test data', 'notepad .env   # VELIBPULSE_READER_DSN must name the live database'],
+    nothing_published: ['Nothing is collected yet', '.\\scripts\\stack.ps1 start'],
   };
   const [title, command] = known[error] ?? (DEMO && error !== 'server_unreachable' ? known.not_a_demo! : ['The dashboard server is not answering', '.\\scripts\\stack.ps1 dashboard']);
   return <section className="halt"><h1>{title}</h1><p>{DEMO ? 'Nothing is shown in its place.' : 'What was collected is safe on disk.'} From the project folder, run:</p><pre><code>{command}</code></pre><p>This page checks again every minute.</p></section>;

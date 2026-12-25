@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type FrameReply, type FrameRow, get, type Reading, type ReplayReply, type ReplaySlot, useApi } from './api';
+import { short, useChoice } from './route';
 
 export type Rows = Map<string, FrameRow>;
 const KEEP = 240; // frames, about 14 MB for the live network. shortcut: oldest first, not least used.
@@ -52,7 +53,8 @@ export interface Replay {
 }
 
 const EMPTY: Rows = new Map();
-export const hasRows = (s: ReplaySlot | undefined) => !!s && (s.status === 'captured' || s.status === 'frozen');
+/** Stale is two things: an answer refused as too old, without rows, or a new one in which no station had reported lately. */
+export const hasRows = (s: ReplaySlot | undefined) => !!s && (s.status === 'captured' || s.status === 'frozen' || (s.status === 'stale' && s.stations > 0));
 
 /** The rows of one slot. A gap gives an empty map, never an older frame. Loads `ahead` slots early. */
 function useFrame(frames: Frames, slots: ReplaySlot[], index: number, ahead: number) {
@@ -99,22 +101,20 @@ export function useReplay(version: number | null, asked: string | null, onSettle
   const slots = useMemo(() => data?.slots ?? [], [data]);
   const frames = useMemo(() => new Frames(data?.publication_id ?? -1), [data]);
   const latest = useMemo(() => slots.findLastIndex((s) => s.status === 'captured'), [slots]);
-  const [picked, setPicked] = useState<string | null>(asked);
   const [playing, play] = useState(false);
+  const [picked, setPicked] = useChoice(asked, playing ? undefined : onSettle);
   const [speed, setSpeed] = useState(4);
   const found = indexOf(slots, picked);
   const still = useMemo(() => (rest && slots.length ? rest(slots) : -1), [rest, slots]);
   const index = found >= 0 ? found : picked === null && still >= 0 ? still : latest;
   const slot = slots[index];
 
-  useEffect(() => setPicked(asked), [asked]); // back and forward
-
   const current = useFrame(frames, slots, index, playing ? 4 : 1);
   const ready = !!current?.rows;
   useEffect(() => {
     if (!playing || !ready) return; // waits for a slow frame instead of skipping it
     if (index >= slots.length - 1) { play(false); return; }
-    const t = setTimeout(() => { if (document.visibilityState === 'visible') setPicked(slots[index + 1]!.slot); }, 1000 / speed);
+    const t = setTimeout(() => { if (document.visibilityState === 'visible') setPicked(short(slots[index + 1]!.slot)); }, 1000 / speed);
     return () => clearTimeout(t);
   }, [playing, ready, index, slots, speed]);
   useEffect(() => {
@@ -123,15 +123,9 @@ export function useReplay(version: number | null, asked: string | null, onSettle
     return () => document.removeEventListener('visibilitychange', pause);
   }, []);
 
-  useEffect(() => {
-    if (!picked || playing || !onSettle) return;
-    const t = setTimeout(() => onSettle(picked), 250);
-    return () => clearTimeout(t);
-  }, [picked, playing, onSettle]);
-
   const go = useCallback((i: number) => {
     const s = slots[Math.max(0, Math.min(slots.length - 1, i))];
-    if (s) setPicked(s.slot);
+    if (s) setPicked(short(s.slot));
   }, [slots]);
   return { slots, index, slot, rows: current?.rows, latest, playing, speed, error: error ?? current?.error, go, play, setSpeed };
 }

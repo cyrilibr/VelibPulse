@@ -74,26 +74,17 @@ export function Cover({ reply, replay, problem, example, trend, city, onChapter,
           {j && last && <><p>The latest, from {clock(last.slot)}{DEMO ? '' : `, ${ago(last.slot, s.now)}`}, {reached(j) === 'dashboard' ? 'made it all the way to this page' : `stopped at ${STAGE_NAMES[reached(j)]}`}. A solid line means the database holds proof of that step.</p><Line j={j} /></>}
           <div className="act"><button type="button" className="go" onClick={() => go('pipeline')}>Open the pipeline</button><button type="button" className="plain" onClick={() => go('patterns')}>See the patterns</button></div>
         </div>
-        <Credits ground={ground} />
+        <Credits ground={ground} live={s?.origin === 'live'} />
       </section>
     </div>
   );
 }
 
-export function Credits({ ground }: { ground: Ground | null }) {
+/** The source is named only for data that came from it. Before any data is here, neither statement would be true. */
+export function Credits({ ground, live }: { ground: Ground | null; live: boolean }) {
   return (
     <footer className="credits">
-      <p>
-        {STATIC_DEMO
-          ? 'Hosted static demonstration on synthetic city data (420 invented stations, 8 simulated days). The real VélibPulse pipeline collects live data privately; its 48-hour cloud trial and 14-day validation are not yet complete.'
-          : DEMO ? 'Invented station data in the format of the Vélib’ feed.' : <>Station data: Vélib’ Métropole / Smovengo, via <a href="https://transport.data.gouv.fr/datasets/velib-velos-et-bornes-disponibilite-temps-reel">transport.data.gouv.fr</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</>}{' '}
-        Map: {CREDIT[ground ?? 'outline'].map(([t, u], i) => <span key={u}>{i > 0 && ', '}<a href={u}>{t}</a></span>)}. Unofficial, not affiliated with Vélib’ Métropole. All times are Paris time unless marked UTC.{' '}
-        {STATIC_DEMO ? (
-          <><a href="https://github.com/cyrilibr/VelibPulse" target="_blank" rel="noopener noreferrer">Source &amp; docs on GitHub</a>. <a href={`${import.meta.env.BASE_URL}licences.txt`}>Licences</a>.</>
-        ) : (
-          <><a href={DEMO ? '/' : '/demo/'}>{DEMO ? 'Go to the live record' : 'Go to the synthetic city'}</a>. <a href={`${DEMO ? '/demo' : ''}/classic/`}>Earlier dashboard</a>. <a href="/licences.txt">Licences</a>.</>
-        )}
-      </p>
+      <p>{STATIC_DEMO ? 'Hosted static demonstration on synthetic city data (420 invented stations, 8 simulated days). The real VélibPulse pipeline collects live data privately; its 48-hour cloud trial and 14-day validation are not yet complete.' : DEMO ? 'Invented station data in the format of the Vélib’ feed.' : live && <>Station data: Vélib’ Métropole / Smovengo, via <a href="https://transport.data.gouv.fr/datasets/velib-velos-et-bornes-disponibilite-temps-reel">transport.data.gouv.fr</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</>} Map: {CREDIT[ground ?? 'outline'].map(([t, u], i) => <span key={u}>{i > 0 && ', '}<a href={u}>{t}</a></span>)}. Unofficial, not affiliated with Vélib’ Métropole. All times are Paris time unless marked UTC. {STATIC_DEMO ? <a href="https://github.com/cyrilibr/VelibPulse" target="_blank" rel="noopener noreferrer">Source &amp; docs on GitHub</a> : <><a href={DEMO ? '/' : '/demo/'}>{DEMO ? 'Go to the live record' : 'Go to the synthetic city'}</a>. <a href={`${DEMO ? '/demo' : ''}/classic/`}>Earlier dashboard</a></>}. <a href={`${import.meta.env.BASE_URL}licences.txt`}>Licences</a>.</p>
     </footer>
   );
 }

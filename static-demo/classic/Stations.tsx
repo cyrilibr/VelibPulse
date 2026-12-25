@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { type Hour, type Period, type Problem, type StateReply, type Station, type StationsReply, useApi } from '../src/api';
+import { byRate } from '../src/compare';
 import { at, n, pct, PERIODS, PROBLEMS } from '../src/format';
 import { Hours } from './Hours';
 import { Freshness } from './Rail';
@@ -37,7 +38,7 @@ export function Stations({ reply, params, set }: Props) {
       </section>
     );
   }
-  const ranked = shown.filter((s) => s[problem].ranked).sort((a, b) => b[problem].hits / b[problem].checks - a[problem].hits / a[problem].checks || b[problem].hits - a[problem].hits || a.id.localeCompare(b.id));
+  const ranked = shown.filter((s) => s[problem].ranked).sort(byRate(problem));
   const all = data?.stations ?? [];
   const selected = all.find((s) => s.id === params.get('station')) ?? ranked[0] ?? shown.find((s) => s[problem].hits) ?? shown.find((s) => s[problem].checks) ?? all[0];
   const net = data?.network;

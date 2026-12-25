@@ -49,6 +49,7 @@ export function explain(m: Moment, slot: (Pick<ReplaySlot, 'status'> & { station
   if (m === UNSAID) return { title: 'Unknown', why: 'The station was not renting, and this older publication does not say whether it took bikes back.', counts: 'Left out here. The published rates do count it correctly.' };
   if (slot?.status === 'captured' && slot.stations === 0) return { title: 'Not published yet', why: 'The capture has arrived, but the tables shown here were built before it.', counts: 'It joins the rates with the next publication.' };
   if (!slot || slot.status === 'captured') return { title: 'Not in the capture', why: 'The feed was captured, but it held no usable row for this station.', counts: 'Lowers coverage. Never counted as zero.' };
+  // The words fit the slot, not the station: see `hasRows` for the two meanings of stale.
   const cause = { missed: 'No capture of these 15 minutes has reached this database', failed: 'Every request to the feed failed', stale: 'The feed only returned old data', frozen: 'The feed repeated its previous answer', pending: 'These 15 minutes are not over', captured: '' }[slot.status];
   return { title: 'Unknown', why: `${cause}. The station may have had ${problem === 'bikes' ? 'bikes' : 'free docks'} or not, and no older value is shown in its place.`, counts: 'Lowers coverage. Never counted as zero.' };
 }

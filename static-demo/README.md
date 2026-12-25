@@ -1,22 +1,22 @@
 # VélibPulse Static Interactive Demo
 
-This directory contains the browser-only static adaptation of the VélibPulse Phase II React + TypeScript + MapLibre interface, hosted at:
-
-https://cyrilibr.github.io/VelibPulse/
+The browser-only version of the VélibPulse interface (React, TypeScript, MapLibre), hosted at https://cyrilibr.github.io/VelibPulse/
 
 ## How it works
 
-The hosted demo replaces the local FastAPI/Starlette + PostgreSQL API (`src/api.ts`) with a static fixture adapter (`VITE_STATIC_DEMO=1`) that reads deterministic synthetic-city JSON exports (`public/static-api/`) and serves the Paris vector basemap (`public/map/paris.pmtiles`) over HTTP Range requests.
+The local system answers the interface from PostgreSQL through a small Starlette server. The hosted demo has no server: with `VITE_STATIC_DEMO=1`, `src/static.ts` answers the same requests from exported JSON files (`public/static-api/`), and the map comes from `public/map/paris.pmtiles` through HTTP Range requests. All other code is the code of the main project.
 
-- **Synthetic dataset:** 420 invented stations (`Synthetic 1`–`Synthetic 420`), 8 simulated days (672 15-minute slots in the 7-day replay window), and injected collection faults (`missed`, `failed`, `stale`, `frozen`, `conflict`, `bare`, `absent`).
-- **No live data:** Zero real Vélib' station observations or identifiers are included.
-- **No backend or API keys:** Runs entirely in the browser over HTTPS.
+- **Synthetic data only:** 420 invented stations, 8 simulated days, 672 quarter-hours in the timeline, with collection faults built in on purpose. A file that is not marked `synthetic` is refused.
+- **No backend and no API key.** The page asks no other site for anything.
 
-## Local build
+The data and the map are not on the `main` branch because of their size. They are on `gh-pages`.
 
-Once synthetic static fixtures (`public/static-api/`) and `public/map/paris.pmtiles` are present:
+## Test and build
 
 ```bash
 npm ci
-VITE_STATIC_DEMO=1 VITE_BASE_PATH=/VelibPulse/ npm run build
+npm test
+VITE_STATIC_DEMO=1 npm run build
 ```
+
+`npm test` needs neither the data nor the map. If `public/static-api/` is present, it also checks those files. The site expects to live under `/VelibPulse/`; `VITE_BASE_PATH` changes that. (Git Bash on Windows rewrites such a value into a file path, so leave it unset there.) To build a complete site, copy `static-api/` and `map/` from `gh-pages` into `public/` first.

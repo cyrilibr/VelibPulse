@@ -4,12 +4,12 @@
 
 | Evidence | Where |
 |---|---|
-| Walkthrough, 54 seconds, silent | [`walkthrough.webm`](walkthrough.webm) |
-| Best pictures, full size | [`portfolio`](portfolio) |
-| Before and after at nine window sizes | [`before-after`](before-after) |
-| The product after each round of work | [`passes.webp`](passes.webp) |
-| The three studies | [`studies`](studies) |
-| Measurements and test output | [`evidence`](evidence) |
+| Walkthrough, 54 seconds, silent | `walkthrough.webm` |
+| Best pictures, full size | `portfolio` |
+| Before and after at nine window sizes | `before-after` |
+| The product after each round of work | `passes.webp` |
+| The three studies | `studies` |
+| Measurements and test output | `evidence` |
 
 ## What changed
 
@@ -89,7 +89,7 @@ Not applied, because they need a decision by the owner: see [Weaknesses](#weakne
 
 Laboratory numbers on one laptop: i7-1360P, Intel Iris Xe, 16 GB, Windows 11, headless Chromium, localhost. Not data from visitors.
 
-**Freezes.** Longest frame in milliseconds, 1920×1080 at 125 %, three runs each. "Before" is the first version on the same data. ([`perf-paths.json`](evidence/perf-paths.json))
+**Freezes.** Longest frame in milliseconds, 1920×1080 at 125 %, three runs each. "Before" is the first version on the same data. (`perf-paths.json`)
 
 | Path | Before | After |
 |---|---|---|
@@ -104,7 +104,7 @@ The time was lost inside the Intel graphics driver, whenever the page painted on
 
 With reduced motion the pixel moves only during playback, so dragging may still freeze there on this driver.
 
-**First visit**, median of five new browsers each, both versions behind the same server, alternating ([file](evidence/perf-first-visit-same-server.json)):
+**First visit**, median of five new browsers each, both versions behind the same server, alternating (file):
 
 | | Before | After |
 |---|---|---|
@@ -126,7 +126,7 @@ The browser drew about 57 frames a second in every idle test here, so 17.7 ms me
 
 ## Tests
 
-On the final build: 76 browser tests, 46 interface unit tests, 15 for the cloud script and 147 in Python, all passed. The database tests used throwaway databases. ([output](evidence/tests.txt))
+On the final build: 76 browser tests, 46 interface unit tests, 15 for the cloud script and 147 in Python, all passed. The database tests used throwaway databases. (output)
 
 - Counts, the then-and-now tally and the "half of all shortages" figure are recomputed from the raw rows by separate code.
 - Lighthouse accessibility is 100 on four pages and on the phone atlas. Automated rules find only part of the problems.
@@ -145,8 +145,8 @@ On the final build: 76 browser tests, 46 interface unit tests, 15 for the cloud 
 
 Decided by the owner on 25 December 2026, after this phase:
 
-- **Free docks over time** used to leave out stations that take bikes back but do not rent. The published history now stores it, in the column [`accepts_returns`](../../data-contract.md#the-column-accepts_returns-25-december-2026).
-- **New stations** stay unranked until they cover 70 % of the whole record. The [limitation is documented](../../metrics.md#ranking); the method is unchanged.
+- **Free docks over time** used to leave out stations that take bikes back but do not rent. The published history now stores it, in the column [`accepts_returns`](data-contract.md#the-column-accepts_returns-25-december-2026).
+- **New stations** stay unranked until they cover 70 % of the whole record. The [limitation is documented](metrics.md#ranking); the method is unchanged.
 
 Still open:
 

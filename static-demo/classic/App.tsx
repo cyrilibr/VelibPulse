@@ -55,6 +55,7 @@ export function App() {
 
 function Unreachable({ error }: { error: string }) {
   const db = error === 'database_unreachable';
+  if (error === 'not_live') return <section className="empty"><h1>This address is connected to test data</h1><p>Nothing is shown in its place. VELIBPULSE_READER_DSN in the .env file must name the live database.</p></section>;
   return (
     <section className="empty">
       <h1>{db ? 'The database is not running' : 'The dashboard server is not answering'}</h1>

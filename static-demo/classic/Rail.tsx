@@ -7,7 +7,7 @@ const WORDS: Record<Look, string> = {
 };
 
 const own = (r: Slot['cloud']): Look =>
-  r === null ? 'none' : r === 'captured' ? 'ok' : r === 'stale' ? 'stale' : r === 'awaiting_sync' || r === 'pending' ? 'wait' : 'idle';
+  r === null ? 'none' : r === 'captured' ? 'ok' : r === 'stale' || r === 'frozen' ? 'stale' : r === 'awaiting_sync' || r === 'pending' ? 'wait' : 'idle';
 
 function result(s: Slot, { published_up_to: publishedUpTo, now }: State): Look {
   if (Date.parse(s.slot) > Date.parse(now)) return 'none';

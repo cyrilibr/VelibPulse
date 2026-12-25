@@ -37,7 +37,7 @@ export function Seam({ city, ready, then, now, problem, station, calm }: Props) 
   const px = (at / 100) * innerWidth, edge = px < 190 ? ' at-left' : innerWidth - px < 240 ? ' at-right' : '';
   const side = (s: ReplaySlot) => { // the weekday is the difference that matters most, so it is the largest word
     const hits = s[`${problem}_hits`], checks = s[`${problem}_checks`];
-    return <><small>{day(s.slot).replace(/^\w+ /, '')}</small><b>{dayName(s.slot)} {clock(s.slot)}</b><small>{checks ? <><strong>{n(hits)}</strong> of {n(checks)} with {problem === 'bikes' ? 'no bike' : 'no free dock'}</> : 'Not captured'}</small></>;
+    return <><small>{day(s.slot).replace(/^\w+ /, '')}</small><b>{dayName(s.slot)} {clock(s.slot)}</b><small>{checks ? <><strong>{n(hits)}</strong> of {n(checks)} with {problem === 'bikes' ? 'no bike' : 'no free dock'}</> : s.stations ? 'Nothing usable' : 'Not captured'}</small></>;
   };
   return (
     <div className={`seam${edge}`} style={{ left: `${at}%` }}>

@@ -238,9 +238,9 @@ button.stop:hover b { text-decoration: underline; text-underline-offset: 4px; } 
 }
 @media (max-height: 300px) { .sky span { display: none; } .cover > .hero { padding-top: 4.2rem; justify-content: flex-start; } .hero h1.sr { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font: 300 2.5rem/1 var(--serif); margin-bottom: 4rem; } }
 /* A page that paints only four times a second, as playback does, makes the Intel graphics driver stall for 300 to 450 ms about once a
-   second. One pixel that never stops keeps it awake. Nobody can see it, so playback keeps it when motion is reduced.
-   Outside playback it runs only while a hand is at work, and never with reduced motion. Measured: docs/design/phase-2/evidence/perf-paths.json. */
-.awake { position: absolute; width: 1px; height: 1px; background: var(--deep); animation: awake 1s linear infinite alternate; } .awake.rest { display: none; } :root:not([data-calm]).stir .awake.rest { display: block; } @keyframes awake { to { transform: translateX(1px); } }
-@media (prefers-reduced-motion: reduce) { *:not(.awake), ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
-[data-calm] *:not(.awake), [data-calm] ::before, [data-calm] ::after { transition: none !important; animation: none !important; }
+   second. One pixel that never stops keeps it awake. It costs power, so it runs only on Intel graphics under Windows (`data-stalls`, set in
+   city.ts), only during playback or while a hand is at work, and never with reduced motion: such a page may stall instead. Measured: docs/design/phase-2/evidence/perf-paths.json. */
+.awake { display: none; position: absolute; width: 1px; height: 1px; background: var(--deep); animation: awake 1s linear infinite alternate; } [data-stalls]:not([data-calm]) .awake:not(.rest), .stir[data-stalls]:not([data-calm]) .awake { display: block; } @keyframes awake { to { transform: translateX(1px); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+[data-calm] *, [data-calm] ::before, [data-calm] ::after { transition: none !important; animation: none !important; }
 @media (forced-colors: active) { [aria-pressed=true], .heat .on, .by-hour .on { outline: 2px solid Highlight; } .tints i, .kinds i, .lane-key i, .unused i, .by-hour td, .heat td, .awake, .spread svg, .plot svg, .pulse, .rail svg, .thread .line svg, .glyph, .docks, .gap, .cursor, .seam::before, .grip svg, .figure { forced-color-adjust: none; } .top nav a { border-color: Canvas; } .top nav a[aria-current], [aria-pressed=true] { border-color: Highlight !important; } .cursor, .cursor::before, .stored .seg.r-passed::before, .join.r-passed { forced-color-adjust: none; background: CanvasText; } }

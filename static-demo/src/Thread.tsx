@@ -1,44 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO, type Problem, type ReplaySlot } from './api';
 import { elapsed } from './compare';
-import { ago, clock, day, n } from './format';
-import { explain, moment, type Moment } from './moment';
+import { ago, clock, dateOf, day, n } from './format';
+import { explain, isCheck, isHit, moment, type Moment } from './moment';
 import type { Replay, Trend } from './replay';
 
-const PARIS_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' });
 const DAY = 96;
 
 export interface Window { key: string; from: number; to: number; offset: number; columns: number }
 /** Splits the slots into Paris days. A young archive gets one window instead, so its few slots stay readable. */
 export function windows(slots: { slot: string }[]): Window[] {
   if (!slots.length) return [];
-  if (slots.length < DAY) return [{ key: PARIS_DAY.format(new Date(slots[0]!.slot)), from: 0, to: slots.length, offset: 0, columns: Math.max(24, slots.length) }];
+  if (slots.length < DAY) return [{ key: dateOf(slots[0]!.slot), from: 0, to: slots.length, offset: 0, columns: Math.max(24, slots.length) }];
   const out: Window[] = [];
   slots.forEach((s, i) => {
-    const key = PARIS_DAY.format(new Date(s.slot)), last = out.at(-1);
+    const key = dateOf(s.slot), last = out.at(-1);
     if (last?.key === key) last.to = i + 1; else out.push({ key, from: i, to: i + 1, offset: 0, columns: DAY });
   });
   // The first day may start late: it ends at the right edge like any other. Clock changes make 92 or 100 slots.
   return out.map((w, i) => ({ ...w, columns: Math.max(DAY, w.to - w.from), offset: i === 0 ? Math.max(0, DAY - (w.to - w.from)) : 0 }));
 }
 
-interface Bar { up: number; down: number; tone: 'city' | 'ok' | 'mute' | 'old'; zero: '' | 'up' | 'down'; gap: boolean }
-const NO: Bar = { up: 0, down: 0, tone: 'mute', zero: '', gap: true };
-/** An answer came, but it was old or a repetition. That is neither a value nor a gap. */
-const OLD: Bar = { up: 0.3, down: 0.3, tone: 'old', zero: '', gap: false };
-/** The two shares of one city slot. null means that nothing usable was captured. */
-const shares = (s: ReplaySlot) => (s.bikes_checks ? { bikes: s.bikes_hits / s.bikes_checks, docks: s.docks_checks ? s.docks_hits / s.docks_checks : 0 } : null);
+/** Bikes above the line and docks below it are two questions. A station can rent and take nothing back, so each half is judged by itself. */
+interface Half { size: number; tone: 'city' | 'ok' | 'mute' | 'old'; zero: boolean }
+interface Bar { up: Half; down: Half; gap: boolean }
+/** An answer came, but nothing in it could be judged. That is neither a value nor a gap. */
+const UNJUDGED: Half = { size: 0.3, tone: 'old', zero: false };
+const OLD: Bar = { up: UNJUDGED, down: UNJUDGED, gap: false }, NO: Bar = { ...OLD, gap: true };
+/** The share of stations without one. null: no station could be judged, which is not 0%. */
+const share = (s: ReplaySlot, of: Problem) => (s[`${of}_checks`] ? s[`${of}_hits`] / s[`${of}_checks`] : null);
 
 /** Above the line is about bikes, below it about docks. For the city: stations without one. For a station: its count. */
 export function bars(slots: ReplaySlot[], w: Window, trend: Trend | undefined, station: boolean, top: number): Bar[] {
   return slots.slice(w.from, w.to).map((s, i): Bar => {
     const none = s.status === 'stale' || s.status === 'frozen' ? OLD : NO;
-    if (!station) { const x = shares(s); return x ? { up: x.bikes / top, down: x.docks / top, tone: 'city', zero: '', gap: false } : none; }
-    const r = trend?.[w.from + i], m: Moment = moment(r, 'bikes');
-    if (m.kind === 'missing') return none;
-    if (m.kind === 'stale') return OLD;
-    const size = Math.max(1, r!.capacity ?? 0, m.bikes! + m.docks!), known = m.kind !== 'closed';
-    return { up: m.bikes! / size, down: m.docks! / size, tone: known ? 'ok' : 'mute', zero: !known ? '' : m.bikes === 0 ? 'up' : m.docks === 0 ? 'down' : '', gap: false };
+    if (!station) {
+      const [up, down] = [share(s, 'bikes'), share(s, 'docks')], half = (x: number | null): Half => (x === null ? UNJUDGED : { size: x / top, tone: 'city', zero: false });
+      return up === null && down === null ? none : { up: half(up), down: half(down), gap: false };
+    }
+    const r = trend?.[w.from + i], rent = moment(r, 'bikes'), take = moment(r, 'docks');
+    if (rent.kind === 'missing') return none;
+    if (rent.kind === 'stale') return OLD;
+    const { bikes, docks } = rent, size = Math.max(1, r!.capacity ?? 0, bikes! + docks!), half = (count: number, m: Moment, of: Problem): Half => ({ size: count / size, tone: isCheck(m) ? 'ok' : 'mute', zero: isHit(m, of) });
+    return { up: half(bikes!, rent, 'bikes'), down: half(docks!, take, 'docks'), gap: false };
   });
 }
 export const BASE = 50; // the line, on a height of 100: one scale for both directions
@@ -49,9 +53,11 @@ export function draw(view: Bar[], offset = 0) {
   view.forEach((b, i) => {
     if (b.gap) return;
     const x = (i + offset + slim / 2).toFixed(2), wide = (1 - slim).toFixed(2), box = (y: number, h: number) => (h ? `M${x} ${y.toFixed(2)}h${wide}v${h.toFixed(2)}h-${wide}z` : '');
-    const up = box(BASE - 1 - b.up * (BASE - 1), b.up * (BASE - 1)), down = box(BASE + 1, b.down * (99 - BASE));
-    if (b.tone === 'mute') p.off += up + down; else if (b.tone === 'old') p.old += up + down; else { p.up += up; p.down += down; }
-    if (b.zero) p.zero += b.zero === 'up' ? box(BASE - 6, 5) : box(BASE + 1, 5); // a thin strip: a tall one would look like a value
+    for (const side of ['up', 'down'] as const) {
+      const { size, tone, zero } = b[side], up = side === 'up';
+      p[tone === 'mute' ? 'off' : tone === 'old' ? 'old' : side] += up ? box(BASE - 1 - size * (BASE - 1), size * (BASE - 1)) : box(BASE + 1, size * (99 - BASE));
+      if (zero) p.zero += box(up ? BASE - 6 : BASE + 1, 5); // a thin strip: a tall one would look like a value
+    }
     p.base += `M${i + offset} ${BASE - 1}h1v2h-1z`;
   });
   return p;
@@ -77,7 +83,7 @@ export function Thread({ replay, problem, station, compact, now, then }: Props) 
   const today = days.find((x) => index >= x.from && index < x.to) ?? days.at(-1);
   const week = wide && slots.length >= DAY;
   const w = useMemo<Window | undefined>(() => (week ? { key: 'week', from: 0, to: slots.length, offset: 0, columns: slots.length } : today), [week, slots, today?.key]);
-  const top = useMemo(() => { const all = slots.flatMap((s) => shares(s) ?? []); return Math.max(0.02, ...all.map((x) => Math.max(x.bikes, x.docks))); }, [slots]);
+  const top = useMemo(() => Math.max(0.02, ...slots.flatMap((s) => [share(s, 'bikes') ?? 0, share(s, 'docks') ?? 0])), [slots]);
   const tick = [0.5, 0.25, 0.1, 0.05, 0.02].find((x) => x <= top)!; // the scale, on both sides
   const view = useMemo(() => (w ? bars(slots, w, station?.trend, !!station, top) : []), [slots, w, station?.trend, !!station, top]);
   const path = useMemo(() => draw(view, w?.offset), [view, w]), gaps = useMemo(() => holes(view), [view]);
@@ -92,7 +98,7 @@ export function Thread({ replay, problem, station, compact, now, then }: Props) 
   const says = (i: number) => {
     const s = slots[i]!;
     if (station) return explain(moment(station.trend?.[i], problem), s, problem).title;
-    return s.status === 'captured' ? `${n(problem === 'bikes' ? s.bikes_hits : s.docks_hits)} of ${n(problem === 'bikes' ? s.bikes_checks : s.docks_checks)} stations with ${problem === 'bikes' ? 'no bike' : 'no free dock'}`
+    return s.status === 'captured' ? (s[`${problem}_checks`] ? `${n(s[`${problem}_hits`])} of ${n(s[`${problem}_checks`])} stations with ${problem === 'bikes' ? 'no bike' : 'no free dock'}` : s.stations ? 'No station could be judged' : 'Not published yet')
       : s.status === 'frozen' ? 'The feed repeated itself' : s.status === 'stale' ? 'Only old data came' : 'No capture';
   };
   const when = (i: number) => `${day(slots[i]!.slot)}, ${clock(slots[i]!.slot)}`;

@@ -1,8 +1,8 @@
 # Paris in Motion: the interface
 
-Second version, 25 December 2026. The author's own results; no other person has reviewed them.
+Second version, 25 December 2026. An independent AI audit found defects in the initial `0.1.0` release; they were corrected in `0.2.0rc2`, which passed independent AI software re-audit (`ACCEPTED` on 25 December 2026). The look has not changed.
 
-**[Phase II](design/phase-2/README.md)** holds the audit, the studies, the measurements and the open weaknesses of this version. [Pictures](design/phase-2/portfolio) and a [54-second recording](design/phase-2/walkthrough.webm), silent, all from the synthetic city. Pictures and test output of the first version stay in [`design/final`](design/final) and [`evidence/frontend`](../evidence/frontend).
+**[Phase II](design-phase-2.md)** holds the audit, the studies, the measurements and the open weaknesses of this version. Pictures and a 54-second recording, silent, all from the synthetic city. Pictures and test output of the first version stay in `design/final` and `evidence/2026-12-25-audited/frontend`.
 
 ## What it does
 
@@ -20,7 +20,7 @@ The map on the cover is the atlas. The cover opens on the worst moment of the ti
 
 ## Research for the first version, and what it changed
 
-The research for Phase II is in its [working notes](design/phase-2/progress.md).
+The research for Phase II is in its working notes.
 
 All 13 references named in the brief were read for this work.
 
@@ -43,7 +43,7 @@ The Inspo archive was searched once for editorial landing pages and once for obs
 
 ## The first two directions
 
-Both were built with the same data and the same path from landing to station: `/demo/prototypes/?direction=a` and `=b`. The three studies of Phase II followed. Pictures: [`docs/design/prototypes`](design/prototypes).
+Both were built with the same data and the same path from landing to station: `/demo/prototypes/?direction=a` and `=b`. The three studies of Phase II followed. Pictures: `docs/design/prototypes`.
 
 - **A, Midnight on the Seine.** Dark city, lit stations, a narrow serif.
 - **B, Paris field atlas.** Ivory paper, ink streets, blue water, red exceptions, a heavy sans-serif.
@@ -93,7 +93,9 @@ flowchart LR
 - **One page, one address.** View, station, both moments and filter are in the URL, so links, back and forward work.
 - **One clock.** The map, the counts, the station and the pipeline all read the same selected slot. A new choice cancels the old request, so a late answer cannot win.
 - **One layer for all stations.** `src/field.ts` draws marks and posts with WebGL and updates them in place. The comparison is the same layer, cut at the line.
-- **Live and synthetic are separate** in database, API path, cache and page. The demo route refuses a database that is not synthetic, and the page refuses an answer with the wrong origin.
+- **Live and synthetic are separate** in database, API path, cache and page. Each address refuses a database of another kind, and the page refuses an answer with the wrong origin.
+- **Bikes and docks are judged separately**, with one rule for the panel, the timeline and the map. A side that the station does not offer, or that nobody could judge, is never drawn as a shortage or as 0%.
+- **Weekends and public holidays** form one group when a comparison is suggested, because both lack commuters. The calendar is the one of the database; `test/holidays.test.ts` compares the two.
 - **Without WebGL**, a drawn map with the same stations replaces the map.
 - **The previous dashboard** is still at `/classic/`.
 
@@ -123,6 +125,7 @@ pmtiles extract https://build.protomaps.com/20261224.pmtiles web/public/map/pari
 |---|---|---|
 | `not_found` | 404 | Unknown station, period or malformed time |
 | `nothing_published` | 409 | Database without a publication |
+| `not_live` | 409 | The live address points at a database that is not live |
 | `not_a_demo` | 409 | `/demo` points at a database that is not synthetic |
 | `database_unreachable` | 503 | No connection. The page says so and tries again every 5 seconds. |
 
@@ -142,12 +145,12 @@ Start the server first: `.\scripts\stack.ps1 dashboard`. Then, in `web`:
 | `node e2e/perf.mjs label demo` | First visit, panning, playback, memory |
 | `node e2e/perf-paths.mjs label` | Frame times while playing, scrubbing and dragging the line |
 | `node e2e/pictures.mjs folder` | Every view at nine sizes |
-| `node e2e/walkthrough.mjs file.webm` | The recording. With `--captions`: the film of the [demonstration](../portfolio/demo/index.html). |
+| `node e2e/walkthrough.mjs file.webm` | The recording. With `--captions`: the film of the demonstration. |
 | `node e2e/poster.mjs` | The first picture of the cover. Run it when the cover's camera changes, then build again. |
 
 Do not run more than four browsers at once on this laptop. With six, a first visit took up to 12 seconds and one test ran out of time.
 
-Results, performance and weaknesses: [Phase II](design/phase-2/README.md#tests). The gates in [`acceptance.md`](acceptance.md) cover this version, the interface included (G17).
+Results, performance and weaknesses: [Phase II](design-phase-2.md#tests). The gates in `acceptance.md` cover this version, the interface included (G17).
 
 ## Defects worth remembering
 
@@ -158,8 +161,11 @@ Results, performance and weaknesses: [Phase II](design/phase-2/README.md#tests).
 | Every count showed 0 after a failed request | An empty station list was counted as zero stations |
 | Requests failed during fast scrubbing | More connections than the reader role may hold |
 | A gap said that neither collector had asked the feed | A cloud file could still have been on its way |
-| Playback froze for 0.3 to 0.5 s | The Intel driver stalls when a page paints only a few times a second |
+| Playback froze for 0.3 to 0.5 s | The Intel driver stalls when a page paints only a few times a second. The remedy, painting on, runs only on Intel graphics under Windows, and never with reduced motion. |
 | Prototypes showed live data as invented | Opened outside `/demo/`, they asked the live address |
 | A late capture was shown as published by an earlier run | The page compared slots, not loading times |
+| A full station that only takes bikes back looked closed on the timeline (audit, VP-05) | One flag was used for both halves of a bar |
+| "Never without a bike" beside a station that had been empty (audit, VP-17) | The sentence depended on the wrong list |
+| After a rollback, three captured slots looked like gaps (audit, VP-06) | The page was told the age of the newer publication |
 
 Each has a test or a measurement script, except the wording of the gap.

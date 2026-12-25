@@ -11,6 +11,9 @@ export const n = (x: number) => count.format(x);
 export const at = (t: string | null) => (t ? dateTime.format(new Date(t)) : 'never');
 export const clock = (t: string) => time.format(new Date(t));
 export const day = (t: string | Date) => dayName.format(new Date(t));
+const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: PARIS });
+/** The Paris date of a moment, as YYYY-MM-DD. */
+export const dateOf = (t: string) => isoDay.format(new Date(t));
 
 /** A share as text. Never rounds a real share to 0% or 100%, because both would claim something untrue. */
 export function pct(num: number, den = 1): string {

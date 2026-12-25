@@ -1,4 +1,4 @@
-import { type Collector, type CollectionReply, type Slot, type StateReply, type Trial, useApi } from '../src/api';
+import { type Collector, type CollectionReply, type Slot, type StateReply, useApi } from '../src/api';
 import { ago, at, n, pct } from '../src/format';
 import { Rail, RailLegend } from './Rail';
 
@@ -107,21 +107,22 @@ const CHECKS: Record<string, [string, (x: number) => string]> = {
   integrity_errors_max: ['Damaged or unreadable files', String],
 };
 
-export function TrialReport({ trial, live }: { trial: Trial | null; live: boolean }) {
+export function TrialReport({ trial, live }: { trial: CollectionReply['trial']; live: boolean }) {
   return (
     <section aria-labelledby="trial-h">
-      <h2 id="trial-h">48-hour trial of the cloud collector</h2>
-      {!live ? <p>The demo has no trial.</p> : !trial ? <p>Not started. The limits are fixed when it starts, and its report appears here.</p> : (
+      <h2 id="trial-h">48-hour trial of the cloud collector{trial && 'number' in trial && trial.number! > 1 && `, number ${trial.number}`}</h2>
+      {!live ? <p>The demo has no trial.</p> : !trial ? <p>Not started. The limits are fixed when it starts, and its report appears here.</p> : 'error' in trial ? <p>The stored report cannot be read, so nothing is claimed about the trial. The next sync writes it again.</p> : (
         <>
           <p>
-            <strong className={`verdict ${trial.verdict}`}>{{ PASS: 'Passed', FAIL: 'Failed', PENDING: 'Still running' }[trial.verdict]}</strong>{' '}
+            <strong className={`verdict ${trial.verdict}`}>{{ PASS: 'Passed', FAIL: 'Failed', INCONCLUSIVE: 'Not proven', PENDING: 'Still running' }[trial.verdict]}</strong>{' '}
             {at(trial.start)} to {at(trial.end)}. {trial.slots.captured} slots captured, {trial.slots.lost} lost, {trial.slots.still_open} still open. Measured {at(trial.measured_at)}.
+            {trial.verdict === 'INCONCLUSIVE' && ' No limit is broken, but evidence is missing, so the trial has not passed.'}{!!trial.waiting_for?.length && ` Not final. Still open: ${trial.waiting_for.join('; ')}.`}
           </p>
           <div className="scroll" tabIndex={0} role="group" aria-labelledby="trial-h">
             <table className="plain"><thead><tr><th scope="col">Measure</th><th scope="col">Limit</th><th scope="col">Measured</th><th scope="col">Within limit</th></tr></thead>
               <tbody>{Object.entries(trial.checks).map(([k, c]) => {
                 const [name, show] = CHECKS[k] ?? [k, String];
-                return <tr key={k}><th scope="row">{name}</th><td>{k.endsWith('_min') ? 'at least' : 'at most'} {show(c.limit)}</td><td>{c.measured === null ? 'nothing yet' : show(c.measured)}</td><td>{c.met ? 'Yes' : <strong>No</strong>}</td></tr>;
+                return <tr key={k}><th scope="row">{name}</th><td>{k.endsWith('_min') ? 'at least' : 'at most'} {show(c.limit)}</td><td>{c.measured === null ? 'nothing yet' : show(c.measured)}</td><td>{c.measured !== null && !(c.within ?? c.met) ? <strong>No</strong> : c.unknown ? `Unknown: ${c.unknown}` : c.met ? 'Yes' : <strong>No</strong>}</td></tr>;
               })}</tbody></table>
           </div>
         </>

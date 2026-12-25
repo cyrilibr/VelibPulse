@@ -5,11 +5,11 @@ export type Stage = (typeof STAGES)[number];
 /** passed: evidence that it got here. stopped: it failed here. waiting: may still come. idle: no record that it got here. unseen: this page cannot know. */
 export type Reach = 'passed' | 'stopped' | 'waiting' | 'idle' | 'unseen';
 
-const BY: Record<string, Reach> = { captured: 'passed', stale: 'passed', failed: 'stopped', missed: 'idle', pending: 'waiting', awaiting_sync: 'waiting' };
+const BY: Record<string, Reach> = { captured: 'passed', frozen: 'passed', stale: 'passed', failed: 'stopped', missed: 'idle', pending: 'waiting', awaiting_sync: 'waiting' };
 
 /** How far one 15-minute slot really got. Only database evidence counts, never an assumption that a service is up. */
 export function journey(slot: Slot | ReplaySlot | undefined, state: Pick<State, 'published_up_to'>): Record<Stage, Reach> {
-  const stored = !!slot?.sha, old = slot?.status === 'stale'; // an answer that was too old is archived all the same, but goes no further
+  const stored = !!slot?.sha, old = !stored && slot?.status === 'stale'; // an answer refused as too old is archived all the same, but goes no further
   // Rows in the published tables are the proof. A file that arrived after the last build has none yet.
   const shown = stored && ('stations' in slot! ? slot.stations > 0 : !!state.published_up_to && Date.parse(slot!.slot) <= Date.parse(state.published_up_to));
   return {

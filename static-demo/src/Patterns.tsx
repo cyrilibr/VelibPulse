@@ -3,16 +3,14 @@ import { line } from 'd3-shape';
 import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { type Hour, type Period, type Problem, type StateReply, type Station, type StationsReply, useApi } from './api';
 import { plain } from './Atlas';
-import { at, byDay, type Cell, clock, day, n, pct, PERIODS, PROBLEMS, TINTS, tint } from './format';
-import { worst as worstOf } from './compare';
+import { at, byDay, type Cell, clock, dateOf, day, n, pct, PERIODS, PROBLEMS, TINTS, tint } from './format';
+import { byRate, isDayOff, worst as worstOf } from './compare';
 import { moment, tally } from './moment';
 import { type Replay, useHistory } from './replay';
 import type { Change } from './route';
 import { bars, draw, windows } from './Thread';
 
 interface Props { reply: StateReply; replay: Replay; problem: Problem; params: URLSearchParams; set: Change; stations: Station[]; onPick: (id: string) => void; onRecord: () => void }
-const parisDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' });
-const dayOf = (slot: string) => parisDay.format(new Date(slot));
 const hourOf = (slot: string) => Number(clock(slot).slice(0, 2));
 const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 
@@ -38,7 +36,7 @@ export default function Patterns({ reply: { state }, replay, problem, params, se
         {error ? <p>These figures could not be loaded. They load again when new results are published.</p> : !data ? <p>Loading…</p> : !net ? <p>No such hour has passed since collection began on {at(state.first_slot)}. Choose another period.</p> : (
           <>
             <b className={`figure ${hits ? 'k-empty' : ''}`}>{pct(hits, checks)}</b>
-            <p>of usable checks {PROBLEMS[problem].found}: {n(hits)} of {n(checks)}, across {n(judged)} stations.{judged < data.stations.length && ` The other ${n(data.stations.length - judged)} had no usable check.`} Each check weighs the same. {PERIODS[period].meaning}</p>
+            <p>of usable checks {PROBLEMS[problem].found}: {n(hits)} of {n(checks)}, across {n(judged)} stations.{judged < data.stations.length && ` The other ${n(data.stations.length - judged)} had no usable check.`}{!!net.unmapped_stations && ` ${n(net.unmapped_stations)} more ${net.unmapped_stations === 1 ? 'station counts' : 'stations count'} here without a name: the feed’s station list does not hold ${net.unmapped_stations === 1 ? 'it' : 'them'}.`} Each check weighs the same. {PERIODS[period].meaning}</p>
             <p><b>{pct(net.fresh_station_coverage ?? 0)} coverage.</b> That is the share of station checks due in this period that came back fresh. The rest is unknown, and is not counted as good or bad.</p>
           </>
         )}
@@ -67,8 +65,8 @@ function Heat({ hours, problem, replay, all, onMap }: { hours: Hour[]; problem: 
   const { slots, go, play } = replay;
   const [whole, setWhole] = useState(false);
   const days = useMemo(() => byDay(hours, problem).reverse(), [hours, problem]);
-  const first = useMemo(() => { const m = new Map<string, number>(); slots.forEach((s, i) => { const k = `${dayOf(s.slot)} ${hourOf(s.slot)}`; if (!m.has(k)) m.set(k, i); }); return m; }, [slots]);
-  const now = replay.slot ? `${dayOf(replay.slot.slot)} ${hourOf(replay.slot.slot)}` : '';
+  const first = useMemo(() => { const m = new Map<string, number>(); slots.forEach((s, i) => { const k = `${dateOf(s.slot)} ${hourOf(s.slot)}`; if (!m.has(k)) m.set(k, i); }); return m; }, [slots]);
+  const now = replay.slot ? `${dateOf(replay.slot.slot)} ${hourOf(replay.slot.slot)}` : '';
   const jump = (i: number) => { play(false); go(i); };
   // Half an hour can beat a full one by luck of what was captured, so only complete hours compete, and only once there is a day's worth of them.
   const full = (c: Cell | null): c is Cell => !!c?.checks && c.expected >= 4 && c.fresh >= c.expected;
@@ -110,23 +108,23 @@ function Heat({ hours, problem, replay, all, onMap }: { hours: Hour[]; problem: 
   );
 }
 
-/** Same hour, different days: weekdays against weekends. An hour without data breaks the line. */
+/** Same hour, different days: working days against weekends and public holidays. An hour without data breaks the line. */
 function Profile({ hours, problem, all, start }: { hours: Hour[]; problem: Problem; all: boolean; start: number }) {
   const [at, setAt] = useState(start);
-  const sets = useMemo(() => [false, true].map((weekend) => {
-    const mine = hours.filter((h) => [0, 6].includes(new Date(`${h.day}T12:00:00Z`).getUTCDay()) === weekend);
+  const sets = useMemo(() => [false, true].map((free) => {
+    const mine = hours.filter((h) => isDayOff(h.day) === free);
     return { days: new Set(mine.filter((h) => h.fresh).map((h) => h.day)).size, points: Array.from({ length: 24 }, (_, h) => { const x = mine.filter((k) => k.hour === h); return { days: x.filter((k) => k.fresh).length, hits: sum(x, (k) => k[`${problem}_hits`]), checks: sum(x, (k) => k[`${problem}_checks`]) }; }) };
   }), [hours, problem]);
   const known = Array.from({ length: 24 }, (_, h) => sets.some((s) => s.points[h]!.checks)).filter(Boolean).length;
   const top = Math.max(0.05, ...sets.flatMap((s) => s.points.map((p) => (p.checks ? p.hits / p.checks : 0))));
   const y = scaleLinear([0, top], [100, 4]).nice(3);
   const draw = line<{ hits: number; checks: number }>().defined((p) => p.checks > 0).x((_, i) => (i + 0.5) / 0.24).y((p) => y(p.hits / p.checks));
-  const names = ['Monday to Friday', 'Saturday and Sunday'];
+  const names = ['Working days', 'Weekends and holidays'];
   const marks = y.ticks(3).filter((t) => t > 0);
   return (
     <section aria-labelledby="prof-h">
       <h2 id="prof-h">Weekdays against weekends</h2>
-      <p className="lead">Share of checks that {PROBLEMS[problem].found}, by hour. Public holidays count with their weekday.{!all && ' All hours are shown, whatever period the question names.'} So far this rests on {n(sets[0]!.days)} {sets[0]!.days === 1 ? 'weekday' : 'weekdays'} and {n(sets[1]!.days)} {sets[1]!.days === 1 ? 'day' : 'days'} at the weekend{known < 24 && `, and only ${known} of 24 hours have data`}.</p>
+      <p className="lead">Share of checks that {PROBLEMS[problem].found}, by hour. Public holidays count with the weekends.{!all && ' All hours are shown, whatever period the question names.'} So far this rests on {n(sets[0]!.days)} {sets[0]!.days === 1 ? 'working day' : 'working days'} and {n(sets[1]!.days)} {sets[1]!.days === 1 ? 'day' : 'days'} off{known < 24 && `, and only ${known} of 24 hours have data`}.</p>
       <Plot label={`Hour, ${names.join(' and ')}`} value={at} max={23} onChange={setAt} marks={marks.map((t) => [y(t), pct(t)])} says={`${at}:00. ${sets.map((s, i) => `${names[i]}: ${pct(s.points[at]!.hits, s.points[at]!.checks)}`).join('. ')}`}
         x={(at + 0.5) / 0.24} wide={1 / 0.24} ticks={[0, 6, 12, 18].map((h) => [h / 0.24, `${h}:00`])}>
         {sets.map((s, i) => <Fragment key={i}><path className={i ? 'l-second' : 'l-first'} d={draw(s.points) ?? ''} />{s.points.map((p, h) => p.checks > 0 && !s.points[h - 1]?.checks && !s.points[h + 1]?.checks && <path key={h} className={`lone ${i ? 'l-second' : 'l-first'}`} d={`M${(h + 0.5) / 0.24} ${y(p.hits / p.checks)}h.01`} />)}</Fragment>)}
@@ -197,12 +195,12 @@ function Spread({ rows, half, problem, onPick }: { rows: Station[]; half: Set<st
 function Ranking({ data, problem, period, onPick, onRecord }: { data?: StationsReply; problem: Problem; period: Period; onPick: (id: string) => void; onRecord: () => void }) {
   const [best, setBest] = useState(false);
   const [count, setCount] = useState(10);
-  const rows = useMemo(() => (data?.stations ?? []).filter((s) => s[problem].ranked).sort((a, b) => (best ? 1 : -1) * (a[problem].hits / a[problem].checks - b[problem].hits / b[problem].checks) || b[problem].checks - a[problem].checks || a.id.localeCompare(b.id)), [data, problem, best]);
-  const down = useMemo(() => [...rows].sort((a, b) => b[problem].hits / b[problem].checks - a[problem].hits / a[problem].checks), [rows, problem]);
+  const rows = useMemo(() => (data?.stations ?? []).filter((s) => s[problem].ranked).sort(byRate(problem, best)), [data, problem, best]);
+  const down = useMemo(() => [...rows].sort(byRate(problem)), [rows, problem]);
   // The fewest stations that together hold half of all shortages.
   const all = sum(rows, (s) => s[problem].hits);
-  const half = useMemo(() => { let got = 0; const ids = new Set<string>(); for (const s of [...rows].sort((a, b) => b[problem].hits - a[problem].hits)) { if (got * 2 >= all) break; got += s[problem].hits; ids.add(s.id); } return ids; }, [rows, problem, all]);
-  const rest = sum(data?.stations ?? [], (s) => s[problem].hits) - all; // at stations without the evidence to be ranked
+  const half = useMemo(() => { let got = 0; const ids = new Set<string>(); for (const s of [...rows].sort((a, b) => b[problem].hits - a[problem].hits || Number(a.id) - Number(b.id))) { if (got * 2 >= all) break; got += s[problem].hits; ids.add(s.id); } return ids; }, [rows, problem, all]);
+  const rest = (data?.network?.[problem === 'bikes' ? 'pickup_empty' : 'return_full'] ?? all) - all; // at stations without a name or without the evidence to be ranked
   if (!data) return null;
   const max = { checks: Math.max(0, ...data.stations.map((s) => s[problem].checks)), days: Math.max(0, ...data.stations.map((s) => s[problem].days)), coverage: Math.max(0, ...data.stations.map((s) => s[problem].coverage ?? 0)) };
   return (
@@ -235,7 +233,7 @@ function Compare({ ids, stations, ranked, problem, replay, version, set, onPick 
   const wanted = plain(useDeferredValue(find).trim());
   const found = wanted ? stations.filter((s) => !ids.includes(s.id) && (plain(s.name).includes(wanted) || s.code?.toLowerCase().includes(wanted))).slice(0, 6) : [];
   const put = (next: string[]) => set({ compare: next.length ? next.join(',') : null }, 'replace');
-  const worst = [...ranked].sort((a, b) => b[problem].hits / b[problem].checks - a[problem].hits / a[problem].checks).slice(0, 3);
+  const worst = [...ranked].sort(byRate(problem)).slice(0, 3);
   return (
     <section aria-labelledby="cmp-h">
       <h2 id="cmp-h">Compare stations</h2>
