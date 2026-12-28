@@ -2,7 +2,7 @@
 
 ## Project Licence & Scope
 
-- **Original code licence:** Not chosen yet (all rights reserved pending final audit and public release decision).
+- **Original code licence:** [MIT](LICENSE), limited to original software and associated software documentation to the extent of the owner's rights. Station datasets (including synthetic data), raw captures, data-derived outputs, map data, map tiles and third-party assets are excluded from this grant.
 - **No live station data:** This public repository and hosted GitHub Pages demo contain **synthetic data only** (420 invented stations). No live Vélib' Métropole / Smovengo station observations, identifiers, or private operational logs are published here.
 - **Unofficial project:** VélibPulse is an independent portfolio project and is not affiliated with Vélib' Métropole or Smovengo.
 
